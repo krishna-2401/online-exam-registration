@@ -1,12 +1,9 @@
-import sqlite3
 import hashlib
+import sqlite3
 from datetime import date
 import pandas as pd
 import streamlit as st
 
-# ---------------------------------------------------------------------------
-# PAGE CONFIG & CUSTOM TIT DARK-TECH STYLING
-# ---------------------------------------------------------------------------
 st.set_page_config(
     page_title="TIT | Online Examination Registration Portal",
     page_icon="🎓",
@@ -34,13 +31,6 @@ st.markdown(
         .tit-title { font-size: 22px; font-weight: 800; color: #0A192F; text-align: center; }
         .tit-title-sub { font-size: 12px; color: #2D4664; text-align: center; }
         .tit-badge { font-size: 12px; font-weight: 800; color: #C8102E; text-align: right; line-height: 1.2; }
-        .card {
-            background-color: #0A1C36;
-            border: 1px solid #00D4FF55;
-            border-radius: 12px;
-            padding: 18px;
-            margin-bottom: 14px;
-        }
         .admit-box {
             background-color: #0E2646;
             border: 2px dashed #2EE59D;
@@ -64,9 +54,6 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# ---------------------------------------------------------------------------
-# DATABASE LAYER (SQLite3 - 3NF NORMALIZED SCHEMA)
-# ---------------------------------------------------------------------------
 DB_PATH = "exam_portal.db"
 
 
@@ -85,7 +72,8 @@ def init_db():
     conn = get_conn()
     cur = conn.cursor()
 
-    cur.execute("""
+    cur.execute(
+        """
         CREATE TABLE IF NOT EXISTS STUDENTS (
             student_id    INTEGER PRIMARY KEY AUTOINCREMENT,
             roll_no       TEXT UNIQUE NOT NULL,
@@ -95,9 +83,11 @@ def init_db():
             semester      INTEGER CHECK(semester BETWEEN 1 AND 8),
             password_hash TEXT NOT NULL
         );
-    """)
+        """
+    )
 
-    cur.execute("""
+    cur.execute(
+        """
         CREATE TABLE IF NOT EXISTS EXAMS (
             exam_id   INTEGER PRIMARY KEY AUTOINCREMENT,
             exam_code TEXT UNIQUE NOT NULL,
@@ -107,9 +97,11 @@ def init_db():
             fee       REAL CHECK(fee >= 0),
             max_seats INTEGER CHECK(max_seats > 0)
         );
-    """)
+        """
+    )
 
-    cur.execute("""
+    cur.execute(
+        """
         CREATE TABLE IF NOT EXISTS REGISTRATIONS (
             reg_id     INTEGER PRIMARY KEY AUTOINCREMENT,
             student_id INTEGER NOT NULL,
@@ -120,9 +112,11 @@ def init_db():
             FOREIGN KEY(student_id) REFERENCES STUDENTS(student_id) ON DELETE CASCADE,
             FOREIGN KEY(exam_id)    REFERENCES EXAMS(exam_id)       ON DELETE CASCADE
         );
-    """)
+        """
+    )
 
-    cur.execute("""
+    cur.execute(
+        """
         CREATE TABLE IF NOT EXISTS PAYMENTS (
             payment_id      INTEGER PRIMARY KEY AUTOINCREMENT,
             reg_id          INTEGER UNIQUE NOT NULL,
@@ -132,14 +126,13 @@ def init_db():
             payment_status  TEXT DEFAULT 'Pending' CHECK(payment_status IN ('Pending','Verified','Rejected')),
             FOREIGN KEY(reg_id) REFERENCES REGISTRATIONS(reg_id) ON DELETE CASCADE
         );
-    """)
+        """
+    )
 
-    # Indexes for fast O(log N) lookups
     cur.execute("CREATE INDEX IF NOT EXISTS idx_student_roll ON STUDENTS(roll_no);")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_reg_student  ON REGISTRATIONS(student_id);")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_reg_exam     ON REGISTRATIONS(exam_id);")
 
-    # Seed sample exams if empty
     cur.execute("SELECT COUNT(*) FROM EXAMS")
     if cur.fetchone()[0] == 0:
         sample_exams = [
@@ -153,7 +146,6 @@ def init_db():
             sample_exams,
         )
 
-    # Seed a demo student if empty
     cur.execute("SELECT COUNT(*) FROM STUDENTS")
     if cur.fetchone()[0] == 0:
         cur.execute(
@@ -167,18 +159,12 @@ def init_db():
 
 init_db()
 
-# ---------------------------------------------------------------------------
-# SESSION STATE
-# ---------------------------------------------------------------------------
 if "role" not in st.session_state:
     st.session_state.role = None
 if "student" not in st.session_state:
     st.session_state.student = None
 
-# ---------------------------------------------------------------------------
-# SIDEBAR NAVIGATION
-# ---------------------------------------------------------------------------
-st.sidebar.markdown("## 🧭 Navigation")
+st.sidebar.markdown("## Navigation")
 portal_mode = st.sidebar.radio(
     "Select Portal",
     ["Student Portal", "Admin Portal", "DBMS Schema Info"],
@@ -189,27 +175,23 @@ if st.session_state.role:
         f"Logged in as **{st.session_state.role.upper()}**"
         + (f": {st.session_state.student['full_name']}" if st.session_state.student else "")
     )
-    if st.sidebar.button("🚪 Logout", use_container_width=True):
+    if st.sidebar.button("Logout", use_container_width=True):
         st.session_state.role = None
         st.session_state.student = None
         st.rerun()
 
 st.sidebar.markdown("---")
 st.sidebar.info(
-    "**Demo Credentials**
-
-"
-    "• Student: `0191CS251001` / `student123`
-"
+    "**Demo Credentials**\n\n"
+    "• Student: `0191CS251001` / `student123`\n"
     "• Admin: `admin` / `admin123`"
 )
 
-# ---------------------------------------------------------------------------
-# HELPER QUERIES
-# ---------------------------------------------------------------------------
+
 def get_exams_with_seats():
     conn = get_conn()
-    df = pd.read_sql_query("""
+    df = pd.read_sql_query(
+        """
         SELECT e.exam_id, e.exam_code, e.exam_name, e.subject, e.exam_date,
                e.fee, e.max_seats,
                COUNT(r.reg_id) AS booked_seats,
@@ -219,60 +201,41 @@ def get_exams_with_seats():
           ON e.exam_id = r.exam_id AND r.status != 'Rejected'
         GROUP BY e.exam_id
         ORDER BY e.exam_date ASC
-    """, conn)
+        """,
+        conn,
+    )
     conn.close()
     return df
 
 
 def build_admit_card_text(row):
-    return (
-        "====================================================
-"
-        "  TECHNOCRATS INSTITUTE OF TECHNOLOGY (TIT), BHOPAL
-"
-        "  Autonomous Institute by UGC | NBA Accredited
-"
-        "              EXAMINATION ADMIT CARD
-"
-        "====================================================
-"
-        f"Registration ID : REG-{row['reg_id']:04d}
-"
-        f"Student Name    : {row['full_name']}
-"
-        f"Roll Number     : {row['roll_no']}
-"
-        f"Branch / Sem    : {row['branch']} / Semester {row['semester']}
-"
-        "----------------------------------------------------
-"
-        f"Exam Code       : {row['exam_code']}
-"
-        f"Exam Name       : {row['exam_name']}
-"
-        f"Subject         : {row['subject']}
-"
-        f"Exam Date       : {row['exam_date']}
-"
-        f"Fee Paid (INR)  : Rs. {row['amount']:.2f} ({row['payment_mode']})
-"
-        f"Transaction Ref : {row['transaction_ref']}
-"
-        f"Status          : {row['status']}
-"
-        "====================================================
-"
-        "Note: Please carry your valid TIT College ID Card.
-"
-    )
+    lines = [
+        "====================================================",
+        "  TECHNOCRATS INSTITUTE OF TECHNOLOGY (TIT), BHOPAL",
+        "  Autonomous Institute by UGC | NBA Accredited",
+        "              EXAMINATION ADMIT CARD",
+        "====================================================",
+        f"Registration ID : REG-{row['reg_id']:04d}",
+        f"Student Name    : {row['full_name']}",
+        f"Roll Number     : {row['roll_no']}",
+        f"Branch / Sem    : {row['branch']} / Semester {row['semester']}",
+        "----------------------------------------------------",
+        f"Exam Code       : {row['exam_code']}",
+        f"Exam Name       : {row['exam_name']}",
+        f"Subject         : {row['subject']}",
+        f"Exam Date       : {row['exam_date']}",
+        f"Fee Paid (INR)  : Rs. {row['amount']:.2f} ({row['payment_mode']})",
+        f"Transaction Ref : {row['transaction_ref']}",
+        f"Status          : {row['status']}",
+        "====================================================",
+        "Note: Please carry your valid TIT College ID Card.",
+    ]
+    return "\n".join(lines) + "\n"
 
 
-# ---------------------------------------------------------------------------
-# 1. STUDENT PORTAL
-# ---------------------------------------------------------------------------
 if portal_mode == "Student Portal":
     if st.session_state.role != "student":
-        tab_login, tab_register = st.tabs(["🔑 Student Login", "📝 New Student Registration"])
+        tab_login, tab_register = st.tabs(["Student Login", "New Student Registration"])
 
         with tab_login:
             with st.form("student_login_form"):
@@ -323,8 +286,14 @@ if portal_mode == "Student Portal":
                             conn.execute(
                                 """INSERT INTO STUDENTS (roll_no, full_name, email, branch, semester, password_hash)
                                    VALUES (?, ?, ?, ?, ?, ?)""",
-                                (roll_no.strip().upper(), full_name.strip(), email.strip().lower(),
-                                 branch, int(semester), hash_password(new_pwd)),
+                                (
+                                    roll_no.strip().upper(),
+                                    full_name.strip(),
+                                    email.strip().lower(),
+                                    branch,
+                                    int(semester),
+                                    hash_password(new_pwd),
+                                ),
                             )
                             conn.commit()
                             conn.close()
@@ -335,7 +304,7 @@ if portal_mode == "Student Portal":
         stu = st.session_state.student
         st.subheader(f"Welcome, {stu['full_name']} ({stu['roll_no']})")
 
-        t1, t2, t3 = st.tabs(["📚 Browse & Register Exams", "📋 My Registrations", "🎫 Admit Cards"])
+        t1, t2, t3 = st.tabs(["Browse & Register Exams", "My Registrations", "Admit Cards"])
 
         with t1:
             exams_df = get_exams_with_seats()
@@ -367,7 +336,6 @@ if portal_mode == "Student Portal":
                             try:
                                 conn = get_conn()
                                 cur = conn.cursor()
-                                # Double-check seat count atomically
                                 cur.execute(
                                     """SELECT COUNT(*) FROM REGISTRATIONS
                                        WHERE exam_id = ? AND status != 'Rejected'""",
@@ -394,12 +362,13 @@ if portal_mode == "Student Portal":
                                         f"Registration ID: **REG-{reg_id:04d}** (Pending Admin Verification)."
                                     )
                                 conn.close()
-                            except sqlite3.IntegrityError as e:
+                            except sqlite3.IntegrityError:
                                 st.error("Duplicate registration or Transaction Ref already used.")
 
         with t2:
             conn = get_conn()
-            my_regs = pd.read_sql_query("""
+            my_regs = pd.read_sql_query(
+                """
                 SELECT r.reg_id, e.exam_code, e.subject, e.exam_date, r.status,
                        p.amount, p.payment_mode, p.transaction_ref, p.payment_status, r.reg_date
                 FROM REGISTRATIONS r
@@ -407,7 +376,10 @@ if portal_mode == "Student Portal":
                 LEFT JOIN PAYMENTS p ON r.reg_id = p.reg_id
                 WHERE r.student_id = ?
                 ORDER BY r.reg_date DESC
-            """, conn, params=(stu["student_id"],))
+                """,
+                conn,
+                params=(stu["student_id"],),
+            )
             conn.close()
             if my_regs.empty:
                 st.info("You have not registered for any exams yet.")
@@ -416,7 +388,8 @@ if portal_mode == "Student Portal":
 
         with t3:
             conn = get_conn()
-            approved = pd.read_sql_query("""
+            approved = pd.read_sql_query(
+                """
                 SELECT r.reg_id, s.full_name, s.roll_no, s.branch, s.semester,
                        e.exam_code, e.exam_name, e.subject, e.exam_date,
                        r.status, p.amount, p.payment_mode, p.transaction_ref
@@ -425,7 +398,10 @@ if portal_mode == "Student Portal":
                 JOIN EXAMS e ON r.exam_id = e.exam_id
                 LEFT JOIN PAYMENTS p ON r.reg_id = p.reg_id
                 WHERE r.student_id = ? AND r.status = 'Approved'
-            """, conn, params=(stu["student_id"],))
+                """,
+                conn,
+                params=(stu["student_id"],),
+            )
             conn.close()
             if approved.empty:
                 st.info("Admit cards appear here once the Admin approves your registration payment.")
@@ -435,7 +411,7 @@ if portal_mode == "Student Portal":
                     st.markdown('<div class="admit-box">', unsafe_allow_html=True)
                     st.code(admit_txt, language="text")
                     st.download_button(
-                        label=f"⬇️ Download Admit Card ({row['exam_code']})",
+                        label=f"Download Admit Card ({row['exam_code']})",
                         data=admit_txt,
                         file_name=f"AdmitCard_{row['roll_no']}_{row['exam_code']}.txt",
                         mime="text/plain",
@@ -443,9 +419,6 @@ if portal_mode == "Student Portal":
                     )
                     st.markdown("</div>", unsafe_allow_html=True)
 
-# ---------------------------------------------------------------------------
-# 2. ADMIN PORTAL
-# ---------------------------------------------------------------------------
 elif portal_mode == "Admin Portal":
     if st.session_state.role != "admin":
         st.subheader("Admin Login")
@@ -474,11 +447,12 @@ elif portal_mode == "Admin Portal":
         c3.metric("Total Registrations", total_regs)
         c4.metric("Verified Revenue", f"₹{revenue:,.0f}")
 
-        at1, at2, at3 = st.tabs(["✅ Manage Registrations & Payments", "➕ Manage Exams", "📊 Export Reports"])
+        at1, at2, at3 = st.tabs(["Manage Registrations & Payments", "Manage Exams", "Export Reports"])
 
         with at1:
             conn = get_conn()
-            all_regs = pd.read_sql_query("""
+            all_regs = pd.read_sql_query(
+                """
                 SELECT r.reg_id, s.roll_no, s.full_name, e.exam_code, e.subject,
                        p.amount, p.payment_mode, p.transaction_ref,
                        r.status AS reg_status, p.payment_status
@@ -487,7 +461,9 @@ elif portal_mode == "Admin Portal":
                 JOIN EXAMS e ON r.exam_id = e.exam_id
                 LEFT JOIN PAYMENTS p ON r.reg_id = p.reg_id
                 ORDER BY r.reg_date DESC
-            """, conn)
+                """,
+                conn,
+            )
             conn.close()
 
             if all_regs.empty:
@@ -498,7 +474,7 @@ elif portal_mode == "Admin Portal":
                 reg_ids = all_regs["reg_id"].tolist()
                 col_a, col_b, col_c = st.columns([2, 1, 1])
                 sel_reg = col_a.selectbox("Select Registration ID", reg_ids)
-                if col_b.button("✅ Approve & Verify", use_container_width=True):
+                if col_b.button("Approve & Verify", use_container_width=True):
                     conn = get_conn()
                     conn.execute("UPDATE REGISTRATIONS SET status = 'Approved' WHERE reg_id = ?", (sel_reg,))
                     conn.execute("UPDATE PAYMENTS SET payment_status = 'Verified' WHERE reg_id = ?", (sel_reg,))
@@ -506,7 +482,7 @@ elif portal_mode == "Admin Portal":
                     conn.close()
                     st.success(f"REG-{sel_reg:04d} approved! Admit Card is now unlocked for student.")
                     st.rerun()
-                if col_c.button("❌ Reject", use_container_width=True):
+                if col_c.button("Reject", use_container_width=True):
                     conn = get_conn()
                     conn.execute("UPDATE REGISTRATIONS SET status = 'Rejected' WHERE reg_id = ?", (sel_reg,))
                     conn.execute("UPDATE PAYMENTS SET payment_status = 'Rejected' WHERE reg_id = ?", (sel_reg,))
@@ -534,7 +510,14 @@ elif portal_mode == "Admin Portal":
                             conn = get_conn()
                             conn.execute(
                                 "INSERT INTO EXAMS (exam_code, exam_name, subject, exam_date, fee, max_seats) VALUES (?, ?, ?, ?, ?, ?)",
-                                (exam_code.strip().upper(), exam_name.strip(), subject.strip(), str(exam_date), float(fee), int(max_seats)),
+                                (
+                                    exam_code.strip().upper(),
+                                    exam_name.strip(),
+                                    subject.strip(),
+                                    str(exam_date),
+                                    float(fee),
+                                    int(max_seats),
+                                ),
                             )
                             conn.commit()
                             conn.close()
@@ -548,7 +531,7 @@ elif portal_mode == "Admin Portal":
             st.dataframe(exams_df, use_container_width=True, hide_index=True)
             if not exams_df.empty:
                 del_id = st.selectbox("Delete Exam ID", exams_df["exam_id"].tolist())
-                if st.button("🗑️ Delete Selected Exam"):
+                if st.button("Delete Selected Exam"):
                     conn = get_conn()
                     conn.execute("DELETE FROM EXAMS WHERE exam_id = ?", (int(del_id),))
                     conn.commit()
@@ -558,7 +541,8 @@ elif portal_mode == "Admin Portal":
 
         with at3:
             conn = get_conn()
-            report_df = pd.read_sql_query("""
+            report_df = pd.read_sql_query(
+                """
                 SELECT r.reg_id, s.roll_no, s.full_name, s.branch, s.semester,
                        e.exam_code, e.subject, e.exam_date, r.status,
                        p.amount, p.payment_mode, p.transaction_ref, p.payment_status
@@ -566,22 +550,21 @@ elif portal_mode == "Admin Portal":
                 JOIN STUDENTS s ON r.student_id = s.student_id
                 JOIN EXAMS e ON r.exam_id = e.exam_id
                 LEFT JOIN PAYMENTS p ON r.reg_id = p.reg_id
-            """, conn)
+                """,
+                conn,
+            )
             conn.close()
             st.dataframe(report_df, use_container_width=True, hide_index=True)
             st.download_button(
-                "⬇️ Download Full Report (CSV)",
+                "Download Full Report (CSV)",
                 data=report_df.to_csv(index=False).encode("utf-8"),
                 file_name="tit_exam_registrations_report.csv",
                 mime="text/csv",
                 use_container_width=True,
             )
 
-# ---------------------------------------------------------------------------
-# 3. DBMS SCHEMA INFO PAGE
-# ---------------------------------------------------------------------------
 else:
-    st.subheader("📐 Normalized 3NF Database Schema")
+    st.subheader("Normalized 3NF Database Schema")
     st.markdown(
         """
         This portal uses **SQLite3** with `PRAGMA foreign_keys = ON` and **WAL mode** across 4 normalized tables:
